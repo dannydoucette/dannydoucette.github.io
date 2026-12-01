@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gravitational and electric fields</title>
+<style>
+:root{box-sizing:border-box;color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;padding:12px;background:#fff;color:#222;font-family:Arial,Helvetica,sans-serif}
+[hidden]{display:none!important}
+#wrap{overflow-x:auto}
+#sim{position:relative;width:600px;height:400px;background:#fff;outline:1px solid #999}
+#c{position:absolute;left:0;top:0;touch-action:none}
+#menu{position:absolute;left:500px;top:0;width:100px;height:400px;box-sizing:border-box;border-left:1px solid #999;padding:4px;display:flex;flex-direction:column;gap:5px;font-size:11px;user-select:none;-webkit-user-select:none}
+button{font:11px Arial,Helvetica,sans-serif;padding:3px 0;border:1px solid #666;background:#fff;color:#222;cursor:pointer}
+button.on{background:#333;color:#fff}
+.seg{display:flex}.seg button{flex:1}.seg button+button{border-left:none}
+.pal{display:flex;flex-wrap:wrap;gap:2px}
+.it{width:44px;text-align:center;font-size:9px;cursor:grab;touch-action:none}
+.it canvas{display:block;margin:0 auto}
+#pg{flex-direction:column;flex-wrap:nowrap}
+.col{display:flex;flex-direction:column;gap:2px}
+#hint{margin-top:auto;font-size:9px;line-height:1.2;color:#666}
+#attr{position:absolute;left:6px;bottom:3px;font-size:10px;color:#666;pointer-events:none;text-shadow:0 0 3px #fff,0 0 3px #fff}
+</style></head><body>
+<div id="wrap"><div id="sim">
+<canvas id="c" width="500" height="400"></canvas>
+<div id="attr">Danny Doucette / thinkib.net/physics</div>
+<div id="menu">
+ <div class="seg"><button id="mg" class="on">Gravity</button><button id="me">Electric</button></div>
+ <div id="pg" class="pal"></div>
+ <div id="pe" class="pal" hidden></div>
+ <div class="col" id="ovs">
+  <button data-k="f">Field strength</button><button data-k="l" class="on">Field lines</button>
+  <button data-k="p">Potential</button><button data-k="e">Equipotentials</button>
+ </div>
+</div></div></div>
+<script>
+const W=500,H=400,KS=7000,LAM=0.2,RAD={10:13,3:9,1:6},dpr=window.devicePixelRatio||1;
+const cv=document.getElementById('c'),g=cv.getContext('2d');
+cv.width=W*dpr;cv.height=H*dpr;cv.style.width=W+'px';cv.style.height=H+'px';
+const NX=125,NY=100,S=NX+1,HS=4,sc=document.createElement('canvas');sc.width=NX;sc.height=NY;
+let mode='g',sel=null,drag=null,barLen=50,pend=false;
+const ov={f:false,l:true,p:false,e:false};
+const objs={g:[{t:'m',v:10,x:200,y:200},{t:'m',v:3,x:350,y:140}],
+ e:[{t:'c',v:10,x:180,y:200},{t:'c',v:-10,x:320,y:200}]};
+const rad=o=>RAD[Math.abs(o.v)];
+const col=o=>o.t==='m'?'#5a5a5a':o.v>0?'#d6393a':'#2d62c9';
+const qOf=o=>o.t==='m'?-o.v:o.t==='c'?o.v:o.v*LAM*o.len;
+function ends(o){return o.ori==='h'?[o.x-o.len/2,o.y,o.x+o.len/2,o.y]:[o.x,o.y-o.len/2,o.x,o.y+o.len/2]}
+function segD(x,y,a,b,c,d){const dx=c-a,dy=d-b,l=dx*dx+dy*dy;let t=l?((x-a)*dx+(y-b)*dy)/l:0;t=Math.max(0,Math.min(1,t));return Math.hypot(x-a-t*dx,y-b-t*dy)}
+function surf(o,x,y){if(o.t==='b'){const e=ends(o);return segD(x,y,e[0],e[1],e[2],e[3])-2.5}return Math.hypot(x-o.x,y-o.y)-rad(o)}
+function build(L){const P=[];for(const o of L){const Q=qOf(o);if(o.t==='b'){const e=ends(o),n=Math.max(2,Math.ceil(o.len/4));for(let i=0;i<n;i++){const f=(i+.5)/n;P.push(e[0]+(e[2]-e[0])*f,e[1]+(e[3]-e[1])*f,Q/n)}}else P.push(o.x,o.y,Q)}return P}
+function field(P,x,y){let ex=0,ey=0;for(let i=0;i<P.length;i+=3){const dx=x-P[i],dy=y-P[i+1];let r2=dx*dx+dy*dy;if(r2<4)r2=4;const k=P[i+2]/(r2*Math.sqrt(r2));ex+=k*dx;ey+=k*dy}return[ex,ey]}
+function pot(P,x,y){let v=0;for(let i=0;i<P.length;i+=3){const dx=x-P[i],dy=y-P[i+1];let r2=dx*dx+dy*dy;if(r2<4)r2=4;v+=P[i+2]/Math.sqrt(r2)}return v}
+function head(x,y,a,s){g.beginPath();g.moveTo(x+Math.cos(a)*s,y+Math.sin(a)*s);g.lineTo(x+Math.cos(a+2.5)*s,y+Math.sin(a+2.5)*s);g.lineTo(x+Math.cos(a-2.5)*s,y+Math.sin(a-2.5)*s);g.closePath();g.fill()}
+function trace(P,L,x,y,sg){const pts=[x,y],h=3;
+ for(let i=0;i<700;i++){let e=field(P,x,y),m=Math.hypot(e[0],e[1]);if(m<1e-9)break;
+  e=field(P,x+sg*e[0]/m*h/2,y+sg*e[1]/m*h/2);const m2=Math.hypot(e[0],e[1]);if(m2<1e-9)break;
+  x+=sg*e[0]/m2*h;y+=sg*e[1]/m2*h;pts.push(x,y);
+  if(x<-4||x>W+4||y<-4||y>H+4)break;
+  if(i>2&&L.some(o=>surf(o,x,y)<1.2))break}
+ return pts}
+function strokeLine(pts,rev){g.beginPath();g.moveTo(pts[0],pts[1]);let tot=0;
+ for(let i=2;i<pts.length;i+=2){g.lineTo(pts[i],pts[i+1]);tot+=Math.hypot(pts[i]-pts[i-2],pts[i+1]-pts[i-1])}
+ g.stroke();const ar=[];for(let s=40;s<tot-15;s+=90)ar.push(s);if(!ar.length&&tot>18)ar.push(tot/2);
+ let cum=0,ti=0;for(let i=2;i<pts.length&&ti<ar.length;i+=2){const dx=pts[i]-pts[i-2],dy=pts[i+1]-pts[i-1],d=Math.hypot(dx,dy);
+  while(ti<ar.length&&cum+d>=ar[ti]){const f=(ar[ti]-cum)/d;head(pts[i-2]+dx*f,pts[i-1]+dy*f,Math.atan2(dy,dx)+(rev?Math.PI:0),5);ti++}cum+=d}}
+function lines(P,L){let Qp=0,Qn=0;for(const o of L){const Q=qOf(o);Q>0?Qp+=Q:Qn-=Q}
+ const frac=Qn>0?Math.max(0,(Qn-Qp)/Qn):0;g.strokeStyle='#222';g.fillStyle='#222';g.lineWidth=1.2;
+ for(const o of L){const Q=qOf(o);const base=Math.max(4,Math.round(2.4*Math.abs(Q)));
+  const n=Q>0?base:Math.round(base*frac),sg=Q>0?1:-1;if(!n)continue;const st=[];
+  if(o.t==='b'){const e=ends(o),vert=o.ori!=='h',nS=Math.ceil(n/2);
+   for(const s of[-1,1])for(let j=0;j<nS;j++){const f=(j+.5)/nS;st.push([e[0]+(e[2]-e[0])*f+(vert?s*3.8:0),e[1]+(e[3]-e[1])*f+(vert?0:s*3.8)])}}
+  else for(let k=0;k<n;k++){const a=2*Math.PI*(k+.5)/n,r=rad(o)+1;st.push([o.x+r*Math.cos(a),o.y+r*Math.sin(a)])}
+  for(const s of st){if(L.some(p=>p!==o&&surf(p,s[0],s[1])<1))continue;strokeLine(trace(P,L,s[0],s[1],sg),sg<0)}}}
+function arrows(P,L){g.strokeStyle=g.fillStyle='#1f8a4c';g.lineWidth=1.2;
+ for(let j=0;j<19;j++)for(let i=0;i<24;i++){const x=(i+.5)*W/24,y=(j+.5)*H/19,e=field(P,x,y),m=Math.hypot(e[0],e[1]),len=KS*m;
+  if(len<1.5)continue;let nd=1e9;for(const o of L){const s=surf(o,x,y);if(s<=0)nd=0;else if(qOf(o)<0)nd=Math.min(nd,s)}if(len>nd)continue;
+  const ux=e[0]/m,uy=e[1]/m,x2=x+ux*len,y2=y+uy*len,hs=Math.min(4,len*.4);
+  g.beginPath();g.moveTo(x,y);g.lineTo(x2-ux*hs*.5,y2-uy*hs*.5);g.stroke();head(x2,y2,Math.atan2(uy,ux),hs)}}
+const TB=[null,[[3,2]],[[2,1]],[[3,1]],[[0,1]],[[0,3],[2,1]],[[0,2]],[[0,3]],[[0,3]],[[0,2]],[[0,1],[3,2]],[[0,1]],[[3,1]],[[2,1]],[[3,2]],null];
+function potential(P){const V=new Float32Array(S*(NY+1));
+ for(let j=0;j<=NY;j++)for(let i=0;i<=NX;i++)V[j*S+i]=pot(P,i*HS,j*HS);
+ const sm=[];for(let i=0;i<V.length;i+=5)sm.push(Math.abs(V[i]));sm.sort((a,b)=>a-b);const m=sm[sm.length>>1];
+ if(!(m>0))return;
+ if(ov.p){const sx=sc.getContext('2d'),im=sx.createImageData(NX,NY);
+  for(let j=0;j<NY;j++)for(let i=0;i<NX;i++){const v=(V[j*S+i]+V[j*S+i+1]+V[(j+1)*S+i]+V[(j+1)*S+i+1])/4;let t=Math.tanh(v/(2*m)),r,gg,b;
+   if(t>0){r=255;gg=b=255*(1-.7*t)}else{t=-t;r=255*(1-.75*t);gg=255*(1-.5*t);b=255}
+   const k=(j*NX+i)*4;im.data[k]=r;im.data[k+1]=gg;im.data[k+2]=b;im.data[k+3]=255}
+  sx.putImageData(im,0,0);g.drawImage(sc,0,0,W,H)}
+ if(ov.e){const dv=m/1.5;g.strokeStyle='#7b3fa0';g.lineWidth=1;g.beginPath();
+  for(let j=0;j<NY;j++)for(let i=0;i<NX;i++){const a=V[j*S+i],b=V[j*S+i+1],c=V[(j+1)*S+i+1],d=V[(j+1)*S+i];
+   const k0=Math.max(-9,Math.ceil(Math.min(a,b,c,d)/dv)),k1=Math.min(9,Math.floor(Math.max(a,b,c,d)/dv));
+   for(let k=k0;k<=k1;k++){const l=k*dv,cs=TB[(a>l?8:0)|(b>l?4:0)|(c>l?2:0)|(d>l?1:0)];if(!cs)continue;const x0=i*HS,y0=j*HS;
+    const pt=e=>e==0?[x0+HS*(l-a)/(b-a),y0]:e==1?[x0+HS,y0+HS*(l-b)/(c-b)]:e==2?[x0+HS*(l-d)/(c-d),y0+HS]:[x0,y0+HS*(l-a)/(d-a)];
+    for(const s of cs){const p=pt(s[0]),q=pt(s[1]);g.moveTo(p[0],p[1]);g.lineTo(q[0],q[1])}}}
+  g.stroke()}}
+function drawObj(c,o){if(o.t==='b'){const e=ends(o);c.strokeStyle=col(o);c.lineWidth=5;c.lineCap='butt';c.beginPath();c.moveTo(e[0],e[1]);c.lineTo(e[2],e[3]);c.stroke();return}
+ const r=rad(o);c.beginPath();c.arc(o.x,o.y,r,0,7);c.fillStyle=col(o);c.fill();c.lineWidth=1;c.strokeStyle='#222';c.stroke();
+ if(o.t==='c'){const s=r*.5;c.strokeStyle='#fff';c.lineWidth=1.5;c.beginPath();c.moveTo(o.x-s,o.y);c.lineTo(o.x+s,o.y);if(o.v>0){c.moveTo(o.x,o.y-s);c.lineTo(o.x,o.y+s)}c.stroke()}}
+function render(){pend=false;g.setTransform(dpr,0,0,dpr,0,0);g.fillStyle='#fff';g.fillRect(0,0,W,H);
+ const L=objs[mode];if(L.length){const P=build(L);if(ov.p||ov.e)potential(P);if(ov.l)lines(P,L);if(ov.f)arrows(P,L)}
+ for(const o of L){drawObj(g,o);if(o.t==='b'){const e=ends(o);g.fillStyle='#fff';g.strokeStyle='#222';g.lineWidth=1;for(const k of[0,2]){g.fillRect(e[k]-3.5,e[k+1]-3.5,7,7);g.strokeRect(e[k]-3.5,e[k+1]-3.5,7,7)}}}}
+function draw(){if(!pend){pend=true;requestAnimationFrame(render)}}
+const pos=e=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
+function hit(p){const L=objs[mode];for(let i=L.length-1;i>=0;i--)if(surf(L[i],p.x,p.y)<=(L[i].t==='b'?4:3))return L[i];return null}
+function handleAt(p){const L=objs[mode];for(let i=L.length-1;i>=0;i--){const o=L[i];if(o.t!=='b')continue;const e=ends(o);for(let k=0;k<2;k++)if(Math.hypot(p.x-e[2*k],p.y-e[2*k+1])<=7)return{o,end:k}}return null}
+cv.addEventListener('pointermove',e=>{if(drag)return;const h=handleAt(pos(e));cv.style.cursor=h?(h.o.ori==='h'?'ew-resize':'ns-resize'):''});
+const $=id=>document.getElementById(id);
+function item(parent,t,v,label){const d=document.createElement('div');d.className='it';const c=document.createElement('canvas');
+ c.width=c.height=28*dpr;c.style.width=c.style.height='28px';const x=c.getContext('2d');x.scale(dpr,dpr);
+ drawObj(x,{t,v,x:14,y:14,len:22,ori:'v'});d.appendChild(c);d.appendChild(document.createTextNode(label));parent.insertBefore(d,parent.querySelector('.sl'));
+ d.addEventListener('pointerdown',e=>{e.preventDefault();const p=pos(e),o={t,v,x:p.x,y:p.y,len:barLen,ori:'v'};objs[mode].push(o);sel=t==='b'?o:null;drag={o,dx:0,dy:0};draw()})}
+[10,3,1].forEach(m=>item($('pg'),'m',m,m+' kg'));
+[10,3,1].forEach(c=>{item($('pe'),'c',c,'+'+c+' C');item($('pe'),'c',-c,'\u2212'+c+' C')});
+item($('pe'),'b',1,'+ bar');item($('pe'),'b',-1,'\u2212 bar');
+cv.addEventListener('pointerdown',e=>{const p=pos(e),hd=handleAt(p);if(hd){e.preventDefault();drag={o:hd.o,rs:hd.end};draw();return}const o=hit(p);if(o){e.preventDefault();const L=objs[mode];L.splice(L.indexOf(o),1);L.push(o);drag={o,dx:o.x-p.x,dy:o.y-p.y};sel=o.t==='b'?o:null}else sel=null;draw()});
+cv.addEventListener('dblclick',e=>{const o=hit(pos(e));if(o&&o.t==='b'){o.ori=o.ori==='h'?'v':'h';draw()}});
+addEventListener('pointermove',e=>{if(!drag)return;const p=pos(e),o=drag.o;
+if(drag.rs!==undefined){const e2=ends(o),v=o.ori!=='h',a=v?p.y:p.x;
+ if(drag.rs===0){const f=v?e2[3]:e2[2],n=Math.min(a,f-20);if(v)o.y=(n+f)/2;else o.x=(n+f)/2;o.len=f-n}
+ else{const f=v?e2[1]:e2[0],n=Math.max(a,f+20);if(v)o.y=(n+f)/2;else o.x=(n+f)/2;o.len=n-f}}
+else{o.x=p.x+drag.dx;o.y=p.y+drag.dy}draw()});
+function drop(){if(!drag)return;const o=drag.o;if(drag.rs===undefined&&(o.x<0||o.x>W||o.y<0||o.y>H)){const L=objs[mode];L.splice(L.indexOf(o),1);if(sel===o)sel=null}drag=null;draw()}
+addEventListener('pointerup',drop);addEventListener('pointercancel',drop);
+function setMode(m){mode=m;sel=null;drag=null;$('mg').classList.toggle('on',m==='g');$('me').classList.toggle('on',m==='e');$('pg').hidden=m!=='g';$('pe').hidden=m!=='e';draw()}
+$('mg').onclick=()=>setMode('g');$('me').onclick=()=>setMode('e');
+document.querySelectorAll('#ovs button').forEach(b=>b.onclick=()=>{const k=b.dataset.k;ov[k]=!ov[k];b.classList.toggle('on',ov[k]);draw()});
+draw();
+</script></body></html>
