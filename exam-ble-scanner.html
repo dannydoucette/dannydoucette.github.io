@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exam BLE Scanner</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #16181d; --muted: #6b7280; --line: #e5e7eb;
+    --accent: #2563eb; --red: #dc2626; --redbg: #fef2f2; --green: #16a34a; --amber: #b45309; --amberbg: #fffbeb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1115; --panel: #171a21; --text: #e8eaee; --muted: #9aa1ad; --line: #2a2f39;
+      --accent: #60a5fa; --red: #f87171; --redbg: #2a1517; --green: #4ade80; --amber: #fbbf24; --amberbg: #2a2213;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: center; gap: 12px; padding: 16px 24px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 18px; margin: 0; flex: 1; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); display: inline-block; }
+  .dot.on { background: var(--green); box-shadow: 0 0 0 0 var(--green); animation: pulse 1.6s infinite; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(22,163,74,.5);} 70% { box-shadow: 0 0 0 8px rgba(22,163,74,0);} 100% { box-shadow: 0 0 0 0 rgba(22,163,74,0);} }
+  main { display: grid; grid-template-columns: 300px 1fr; gap: 16px; padding: 16px 24px; max-width: 1400px; margin: 0 auto; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 16px; }
+  .panel h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; }
+  button { font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; width: 100%; margin-bottom: 8px; text-align: left; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; text-align: center; }
+  button.danger { color: var(--red); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  label.row { display: flex; align-items: center; gap: 8px; margin: 8px 0; cursor: pointer; }
+  input[type=range] { width: 100%; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .stat b { display: block; font-size: 22px; }
+  .stat span { font-size: 11px; color: var(--muted); }
+  .stat.flag b { color: var(--red); }
+  .note { font-size: 12px; color: var(--muted); }
+  .banner { border-radius: 10px; padding: 12px 14px; margin-bottom: 16px; background: var(--amberbg); color: var(--amber); border: 1px solid var(--line); }
+  .banner code { background: rgba(127,127,127,.15); padding: 1px 5px; border-radius: 4px; user-select: all; }
+  .banner ol { margin: 6px 0 0 18px; padding: 0; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  tr.flagged td:first-child { box-shadow: inset 3px 0 0 var(--red); }
+  tr.flagged { background: var(--redbg); }
+  tr.stale { opacity: .5; }
+  tr { cursor: pointer; }
+  .name { font-weight: 600; }
+  .sub { font-size: 12px; color: var(--muted); }
+  .pill { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+  .pill.red { color: var(--red); border-color: var(--red); }
+  .pill.blue { color: var(--accent); border-color: var(--accent); }
+  .bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 18px; vertical-align: middle; margin-right: 6px; }
+  .bars i { width: 4px; background: var(--line); border-radius: 1px; }
+  .bars i.on { background: var(--accent); }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  .events { max-height: 260px; overflow: auto; }
+  .event { padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .event:last-child { border-bottom: 0; }
+  .empty { padding: 24px; text-align: center; color: var(--muted); }
+  dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); width: min(560px, 92vw); padding: 0; }
+  dialog::backdrop { background: rgba(0,0,0,.4); }
+  dialog .body { padding: 16px 18px; }
+  dialog dl { display: grid; grid-template-columns: 160px 1fr; gap: 6px 12px; margin: 0; }
+  dialog dt { color: var(--muted); }
+  dialog dd { margin: 0; word-break: break-all; }
+  dialog .big { font-size: 40px; font-weight: 700; text-align: center; margin: 8px 0 14px; }
+</style>
+</head>
+<body>
+<header>
+  <span class="dot" id="dot"></span>
+  <h1>Exam BLE Scanner</h1>
+  <span class="note" id="status">Idle</span>
+</header>
+
+<main>
+  <aside>
+    <div class="panel">
+      <h2>Session</h2>
+      <button class="primary" id="btnScan">Start scanning</button>
+      <button id="btnBaseline" disabled>Set baseline (mark current devices as known)</button>
+      <button id="btnClearBaseline" disabled>Clear baseline</button>
+      <button id="btnExport" disabled>Export CSV report</button>
+      <button class="danger" id="btnReset">Reset session</button>
+      <p class="note">Scan the room before the exam starts and set the baseline. Devices that appear after that are logged with a timestamp. Keep this tab open and the Mac awake (lid open, plugged in).</p>
+    </div>
+
+    <div class="panel">
+      <h2>Filters</h2>
+      <div>Minimum signal: <b id="thrLabel"></b></div>
+      <input type="range" id="thr" min="-100" max="-40" step="1">
+      <label class="row"><input type="checkbox" id="hideBaseline"> Hide baseline devices</label>
+      <label class="row"><input type="checkbox" id="flaggedOnly"> Only phones / earbuds / watches</label>
+      <label class="row"><input type="checkbox" id="activeOnly"> Only seen in last 30 s</label>
+    </div>
+  </aside>
+
+  <section>
+    <div id="support"></div>
+
+    <div class="panel">
+      <div class="stats">
+        <div class="stat"><b id="sShown">0</b><span>Shown</span></div>
+        <div class="stat flag"><b id="sFlagged">0</b><span>Flagged</span></div>
+        <div class="stat"><b id="sBaseline">0</b><span>Baseline</span></div>
+        <div class="stat"><b id="sTotal">0</b><span>Total seen</span></div>
+      </div>
+      <p class="note" id="baselineInfo"></p>
+    </div>
+
+    <div class="panel">
+      <h2>Devices (strongest first)</h2>
+      <table>
+        <thead><tr><th>Device</th><th>Signal</th><th>Proximity</th><th>Last seen</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div class="empty" id="empty">Start scanning to detect devices.</div>
+    </div>
+
+    <div class="panel" id="eventsPanel" hidden>
+      <h2>Arrivals since baseline</h2>
+      <div class="events" id="events"></div>
+    </div>
+  </section>
+</main>
+
+<dialog id="detail"><div class="body" id="detailBody"></div></dialog>
+
+<script>
+"use strict";
+
+// ---------- Classification ----------
+const COMPANIES = {
+  0x004C: "Apple", 0x0006: "Microsoft", 0x0075: "Samsung", 0x00E0: "Google", 0x0087: "Garmin",
+  0x027D: "Huawei", 0x038F: "Xiaomi", 0x0157: "Huami (Amazfit)", 0x012D: "Sony", 0x0171: "Amazon",
+  0x0059: "Nordic Semiconductor", 0x000F: "Broadcom", 0x000A: "Qualcomm", 0x001D: "Qualcomm"
+};
+const CAT = {
+  phone: "Phone / tablet / computer", earbuds: "Earbuds / headphones", wearable: "Watch / fitness band",
+  tracker: "Tracker (AirTag, Tile…)", beacon: "Beacon / fixed device", other: "Other", unknown: "Unknown"
+};
+const FLAGGED = new Set(["phone", "earbuds", "wearable"]);
+const SERVICE_HINTS = {
+  "FE2C": ["earbuds", "Google Fast Pair device"], "FEED": ["tracker", "Tile tracker"],
+  "FD5A": ["tracker", "Samsung SmartTag"], "FEAA": ["beacon", "Eddystone beacon"],
+  "180D": ["wearable", "Heart-rate sensor"], "FD6F": ["phone", "Exposure-notification phone"]
+};
+const APPLE_TYPES = {
+  0x07: ["earbuds", "AirPods / Beats"], 0x10: ["phone", "Apple device – Nearby Info"],
+  0x0C: ["phone", "Apple device – Handoff"], 0x0F: ["phone", "Apple device – Nearby Action"],
+  0x05: ["phone", "Apple device – AirDrop"], 0x12: ["tracker", "Find My (AirTag or offline Apple device)"],
+  0x09: ["beacon", "AirPlay target"], 0x02: ["beacon", "iBeacon"]
+};
+const NAME_RULES = [
+  [["airpods","buds","beats","earbud","headphone","wh-","wf-","jabra","bose","soundcore","jbl"], "earbuds"],
+  [["watch","fitbit","band","garmin","amazfit","whoop","forerunner","venu"], "wearable"],
+  [["iphone","ipad","macbook","galaxy","pixel","phone","oneplus","redmi","moto"], "phone"],
+  [["tile","airtag","smarttag"], "tracker"]
+];
+
+function short16(uuid) {
+  const m = /^0000([0-9a-f]{4})-0000-1000-8000-00805f9b34fb$/i.exec(uuid);
+  return (m ? m[1] : uuid).toUpperCase();
+}
+
+function classify(d) {
+  const r = { category: "unknown", manufacturer: null, detail: null };
+  for (const [company, bytes] of d.mfg) {
+    r.manufacturer = COMPANIES[company] || "Company 0x" + company.toString(16).padStart(4, "0").toUpperCase();
+    if (company === 0x004C && bytes.length >= 1) {
+      const t = APPLE_TYPES[bytes[0]];
+      if (t) { r.category = t[0]; r.detail = t[1]; }
+      else { r.category = "other"; r.detail = "Apple device (type 0x" + bytes[0].toString(16).padStart(2, "0") + ")"; }
+    } else if (r.category === "unknown") r.category = "other";
+    break;
+  }
+  for (const s of d.services) {
+    const h = SERVICE_HINTS[s];
+    if (h && (r.category === "unknown" || r.category === "other")) { r.category = h[0]; r.detail = h[1]; }
+  }
+  if (d.name) {
+    const n = d.name.toLowerCase();
+    for (const [words, cat] of NAME_RULES) if (words.some(w => n.includes(w))) { r.category = cat; break; }
+  }
+  r.flagged = FLAGGED.has(r.category);
+  r.label = r.detail || CAT[r.category];
+  return r;
+}
+
+// ---------- Helpers ----------
+const avg = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : -100;
+const proximity = rssi => rssi >= -55 ? "Very close" : rssi >= -70 ? "Near" : rssi >= -85 ? "Far" : "Distant";
+const distance = rssi => Math.pow(10, (-59 - rssi) / 25);   // very rough
+const bars = rssi => { const lvl = rssi >= -55 ? 4 : rssi >= -67 ? 3 : rssi >= -80 ? 2 : 1;
+  return '<span class="bars">' + [1,2,3,4].map(i => `<i class="${i <= lvl ? "on" : ""}" style="height:${4 + i*3.5}px"></i>`).join("") + "</span>"; };
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const time = t => new Date(t).toLocaleTimeString();
+const ago = t => { const s = Math.round((Date.now() - t) / 1000); return s < 2 ? "now" : s < 60 ? s + " s ago" : Math.round(s/60) + " min ago"; };
+const hex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, "0").toUpperCase()).join(" ");
+const $ = id => document.getElementById(id);
+
+function loadPref(k, def) { try { const v = localStorage.getItem("ebs." + k); return v === null ? def : JSON.parse(v); } catch { return def; } }
+function savePref(k, v) { try { localStorage.setItem("ebs." + k, JSON.stringify(v)); } catch {} }
+
+// ---------- State ----------
+const devices = new Map();
+let baseline = new Set(), baselineTime = null, events = [];
+let scan = null, scanning = false, wakeLock = null, openDetailId = null;
+const prefs = {
+  thr: loadPref("thr", -80), hideBaseline: loadPref("hideBaseline", true),
+  flaggedOnly: loadPref("flaggedOnly", false), activeOnly: loadPref("activeOnly", true)
+};
+
+// ---------- Support check ----------
+const bt = navigator.bluetooth;
+const canScan = !!(bt && typeof bt.requestLEScan === "function");
+const hasBT = !!bt;
+
+function renderSupport() {
+  const el = $("support");
+  if (!window.isSecureContext) {
+    el.innerHTML = `<div class="banner"><b>This page must be opened from a local file or an https:// address.</b> Bluetooth is blocked on plain http:// pages.</div>`;
+  } else if (!hasBT) {
+    el.innerHTML = `<div class="banner"><b>This browser can't use Bluetooth.</b> Safari and Firefox don't support Web Bluetooth. Open this file in <b>Google Chrome</b> (or Edge) on your Mac and follow the steps shown there.</div>`;
+  } else if (!canScan) {
+    el.innerHTML = `<div class="banner"><b>One-time setup needed in Chrome:</b>
+      <ol>
+        <li>Paste <code>chrome://flags/#enable-experimental-web-platform-features</code> into the address bar, set it to <b>Enabled</b>, and click <b>Relaunch</b>.</li>
+        <li>In macOS <b>System Settings → Privacy &amp; Security → Bluetooth</b>, make sure Google Chrome is allowed.</li>
+        <li>Reopen this file and click <b>Start scanning</b>.</li>
+      </ol></div>`;
+  } else {
+    el.innerHTML = "";
+  }
+  $("btnScan").disabled = !canScan || !window.isSecureContext;
+}
+
+// ---------- Scanning ----------
+function onAdvert(e) {
+  const id = e.device.id, now = Date.now();
+  const rssi = typeof e.rssi === "number" ? e.rssi : null;
+  const mfg = new Map();
+  e.manufacturerData?.forEach((dv, company) => mfg.set(company, new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)));
+  const services = [...(e.uuids || []), ...(e.serviceData ? [...e.serviceData.keys()] : [])].map(short16);
+  const name = e.name || e.device.name || null;
+
+  let d = devices.get(id);
+  if (!d) {
+    if (rssi === null) return;
+    d = { id, name, rssi, recent: [rssi], peak: rssi, first: now, last: now, mfg, services: [...new Set(services)],
+          tx: e.txPower ?? null, count: 1 };
+    devices.set(id, d);
+    if (baselineTime) {
+      const c = classify(d);
+      events.push({ time: now, id, text: `New device: ${[c.label, d.name].filter(Boolean).join(" – ")} (${rssi} dBm)${c.flagged ? " ⚠" : ""}` });
+    }
+  } else {
+    if (rssi !== null) {
+      d.rssi = rssi; d.recent.push(rssi); if (d.recent.length > 8) d.recent.shift();
+      d.peak = Math.max(d.peak, rssi);
+    }
+    d.last = now; d.count++;
+    if (name) d.name = name;
+    if (mfg.size) d.mfg = mfg;
+    for (const s of services) if (!d.services.includes(s)) d.services.push(s);
+    if (e.txPower != null) d.tx = e.txPower;
+  }
+}
+
+async function startScan() {
+  try {
+    // Must be called from a click; Chrome shows a permission prompt.
+    scan = await bt.requestLEScan({ acceptAllAdvertisements: true, keepRepeatedDevices: true });
+    bt.addEventListener("advertisementreceived", onAdvert);
+    scanning = true;
+    try { wakeLock = await navigator.wakeLock?.request("screen"); } catch {}
+  } catch (err) {
+    alert("Couldn't start scanning: " + err.message +
+      "\n\nCheck that Chrome is allowed to use Bluetooth in System Settings → Privacy & Security → Bluetooth, and that Bluetooth is on.");
+  }
+  render();
+}
+
+function stopScan() {
+  try { scan?.stop(); } catch {}
+  bt?.removeEventListener("advertisementreceived", onAdvert);
+  scan = null; scanning = false;
+  try { wakeLock?.release(); } catch {}
+  wakeLock = null;
+  render();
+}
+
+document.addEventListener("visibilitychange", async () => {
+  if (scanning && document.visibilityState === "visible" && !wakeLock) {
+    try { wakeLock = await navigator.wakeLock?.request("screen"); } catch {}
+  }
+});
+
+// ---------- Rendering ----------
+function visibleDevices() {
+  const now = Date.now();
+  return [...devices.values()]
+    .map(d => ({ d, s: avg(d.recent), c: classify(d) }))
+    .filter(x => x.s >= prefs.thr)
+    .filter(x => !prefs.hideBaseline || !baseline.has(x.d.id))
+    .filter(x => !prefs.flaggedOnly || x.c.flagged)
+    .filter(x => !prefs.activeOnly || now - x.d.last < 30000)
+    .sort((a, b) => b.s - a.s);
+}
+
+function render() {
+  const now = Date.now();
+  $("dot").className = "dot" + (scanning ? " on" : "");
+  $("status").textContent = scanning ? "Scanning" : "Idle";
+  $("btnScan").textContent = scanning ? "Stop scanning" : "Start scanning";
+  $("btnBaseline").disabled = !scanning;
+  $("btnClearBaseline").disabled = baseline.size === 0;
+  $("btnExport").disabled = devices.size === 0;
+  $("thrLabel").textContent = `${prefs.thr} dBm (${proximity(prefs.thr).toLowerCase()})`;
+
+  const list = visibleDevices();
+  $("sShown").textContent = list.length;
+  $("sFlagged").textContent = list.filter(x => x.c.flagged).length;
+  $("sBaseline").textContent = baseline.size;
+  $("sTotal").textContent = devices.size;
+  $("baselineInfo").textContent = baselineTime ? "Baseline set at " + time(baselineTime) : "No baseline set.";
+
+  $("rows").innerHTML = list.map(({ d, s, c }) => {
+    const sub = [c.manufacturer, d.name ? c.label : null].filter(Boolean).join(" · ");
+    const pills = (c.flagged ? '<span class="pill red">flagged</span> ' : "") + (baseline.has(d.id) ? '<span class="pill blue">baseline</span>' : "");
+    return `<tr data-id="${esc(d.id)}" class="${c.flagged ? "flagged" : ""} ${now - d.last > 30000 ? "stale" : ""}">
+      <td><div class="name">${esc(d.name || c.label)} ${pills}</div><div class="sub">${esc(sub)}</div></td>
+      <td>${bars(s)}<span class="mono">${s} dBm</span></td>
+      <td>${proximity(s)}<div class="sub">~${distance(s).toFixed(1)} m</div></td>
+      <td class="sub">${ago(d.last)}</td></tr>`;
+  }).join("");
+  $("empty").hidden = list.length > 0;
+  $("empty").textContent = scanning ? "No matching devices." : "Start scanning to detect devices.";
+
+  $("eventsPanel").hidden = events.length === 0;
+  $("events").innerHTML = events.slice().reverse().map(e =>
+    `<div class="event">${esc(e.text)}<div class="sub">${time(e.time)}</div></div>`).join("");
+
+  if (openDetailId) renderDetail(openDetailId);
+}
+
+function renderDetail(id) {
+  const d = devices.get(id); if (!d) return;
+  const c = classify(d), s = avg(d.recent);
+  const mfg = [...d.mfg].map(([k, v]) => `0x${k.toString(16).padStart(4, "0").toUpperCase()}: ${hex(v)}`).join("<br>") || "—";
+  const rows = [
+    ["Category", CAT[c.category]], ["Detail", c.detail || "—"], ["Manufacturer", c.manufacturer || "Unknown"],
+    ["Flagged", c.flagged ? "Yes" : "No"], ["In baseline", baseline.has(id) ? "Yes" : "No"],
+    ["Proximity", `${proximity(s)} (~${distance(s).toFixed(1)} m)`], ["Peak signal", d.peak + " dBm"],
+    ["TX power", d.tx != null ? d.tx + " dBm" : "—"], ["Adverts received", d.count],
+    ["First seen", time(d.first)], ["Last seen", `${time(d.last)} (${ago(d.last)})`],
+    ["Services", d.services.join(", ") || "—"], ["Manufacturer data", `<span class="mono">${mfg}</span>`],
+    ["Browser ID", `<span class="mono">${esc(id)}</span>`]
+  ];
+  $("detailBody").innerHTML = `<h2 style="margin:0">${esc(d.name || c.label)}</h2>
+    <div class="big">${s} dBm</div>
+    <dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${typeof v === "string" && v.startsWith("<span") ? v : esc(v)}</dd>`).join("")}</dl>
+    <p class="note">Walk around with the laptop: the number moves toward 0 as you get closer.</p>
+    <button onclick="closeDetail()">Close</button>`;
+}
+function closeDetail() { openDetailId = null; $("detail").close(); }
+$("detail").addEventListener("close", () => { openDetailId = null; });
+$("rows").addEventListener("click", e => {
+  const tr = e.target.closest("tr[data-id]"); if (!tr) return;
+  openDetailId = tr.dataset.id; renderDetail(openDetailId); $("detail").showModal();
+});
+
+// ---------- CSV ----------
+function csv() {
+  const q = v => { v = String(v ?? ""); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const iso = t => new Date(t).toISOString();
+  const lines = ["id,name,category,manufacturer,flagged,in_baseline,first_seen,last_seen,peak_rssi,avg_rssi,proximity,approx_distance_m,adverts,services,manufacturer_data"];
+  for (const d of [...devices.values()].sort((a, b) => a.first - b.first)) {
+    const c = classify(d), s = avg(d.recent);
+    lines.push([d.id, d.name, CAT[c.category], c.manufacturer, c.flagged ? "yes" : "no", baseline.has(d.id) ? "yes" : "no",
+      iso(d.first), iso(d.last), d.peak, s, proximity(s), distance(s).toFixed(1), d.count, d.services.join(" "),
+      [...d.mfg].map(([k, v]) => k.toString(16).padStart(4, "0") + ":" + hex(v)).join(" | ")].map(q).join(","));
+  }
+  if (events.length) {
+    lines.push("", "event_time,device_id,event");
+    for (const e of events) lines.push([iso(e.time), e.id, e.text].map(q).join(","));
+  }
+  return lines.join("\n");
+}
+
+// ---------- Wiring ----------
+$("btnScan").onclick = () => scanning ? stopScan() : startScan();
+$("btnBaseline").onclick = () => { baseline = new Set(devices.keys()); baselineTime = Date.now(); events = []; render(); };
+$("btnClearBaseline").onclick = () => { baseline.clear(); baselineTime = null; render(); };
+$("btnReset").onclick = () => {
+  if (!confirm("Clear all devices, the baseline and the arrival log?")) return;
+  devices.clear(); baseline.clear(); baselineTime = null; events = []; render();
+};
+$("btnExport").onclick = () => {
+  const blob = new Blob([csv()], { type: "text/csv" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "ble-exam-scan-" + new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-") + ".csv";
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+$("thr").value = prefs.thr;
+$("thr").oninput = e => { prefs.thr = +e.target.value; savePref("thr", prefs.thr); render(); };
+for (const k of ["hideBaseline", "flaggedOnly", "activeOnly"]) {
+  $(k).checked = prefs[k];
+  $(k).onchange = e => { prefs[k] = e.target.checked; savePref(k, prefs[k]); render(); };
+}
+
+renderSupport();
+render();
+setInterval(render, 1000);
+</script>
+</body>
+</html>
